@@ -420,7 +420,7 @@ export function validateInput(
 
   // Type check
   switch (field.type) {
-    case 'number':
+    case 'number': {
       if (isNaN(Number(value))) {
         return {
           valid: false,
@@ -441,6 +441,7 @@ export function validateInput(
         };
       }
       break;
+    }
 
     case 'select':
     case 'multiselect':

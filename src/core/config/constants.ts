@@ -34,9 +34,11 @@ export const BACKUP_EXTENSION = '.bak';
 // Default configuration values
 export const DEFAULT_CONFIG = {
   LOG: true,
-  LOG_LEVEL: 'info',
+  LOG_LEVEL: 'info' as const,
   HOST: '127.0.0.1',
   PORT: 3456,
-  Providers: [],
-  Router: {},
-} as const;
+  Providers: [] as Provider[],
+  Router: {} as Record<string, unknown>,
+};
+
+import type { Provider } from '../types';

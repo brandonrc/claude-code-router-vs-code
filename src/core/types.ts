@@ -132,6 +132,7 @@ export interface InputOption {
   label: string;
   value: string;
   description?: string;
+  disabled?: boolean;
 }
 
 export interface DynamicOptions {
