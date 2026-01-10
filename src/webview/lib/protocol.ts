@@ -10,7 +10,15 @@ import type {
   ExportOptions,
   ExportResult,
   ValidationResult,
+  Provider,
+  RouterConfig,
 } from '../../core/types';
+
+import type {
+  DiscoveredModel,
+  ModelDiscoveryResult,
+  EndpointTestResult,
+} from '../../core/services/ModelDiscoveryService';
 
 // =============================================================================
 // Extension to WebView Messages
@@ -28,6 +36,10 @@ export type ExtensionToWebViewMessage =
   | { type: 'presetInstalled'; payload: PresetInfo }
   | { type: 'presetExported'; payload: ExportResult }
   | { type: 'presetDeleted'; payload: { name: string } }
+
+  // Provider Setup Wizard
+  | { type: 'endpointTestResult'; payload: EndpointTestResult }
+  | { type: 'modelsDiscovered'; payload: ModelDiscoveryResult }
 
   // UI State
   | { type: 'loading'; payload: boolean }
@@ -84,6 +96,11 @@ export type WebViewToExtensionMessage =
   | { type: 'exportPreset'; payload: ExportPresetPayload }
   | { type: 'deletePreset'; payload: { name: string } }
 
+  // Provider Setup Wizard
+  | { type: 'testEndpoint'; payload: TestEndpointPayload }
+  | { type: 'fetchModels'; payload: FetchModelsPayload }
+  | { type: 'saveProviderSetup'; payload: SaveProviderSetupPayload }
+
   // External Actions
   | { type: 'openExternal'; payload: { url: string } }
   | { type: 'showMessage'; payload: ShowMessagePayload }
@@ -135,6 +152,26 @@ export interface ShowMessagePayload {
   message: string;
   actions?: string[];
 }
+
+// Provider Setup Wizard Payloads
+export interface TestEndpointPayload {
+  baseUrl: string;
+  apiKey?: string;
+}
+
+export interface FetchModelsPayload {
+  baseUrl: string;
+  apiKey?: string;
+}
+
+export interface SaveProviderSetupPayload {
+  provider: Provider;
+  routing: Partial<RouterConfig>;
+  replaceExisting?: boolean;
+}
+
+// Re-export types for WebView consumption
+export type { DiscoveredModel, ModelDiscoveryResult, EndpointTestResult };
 
 // =============================================================================
 // Message Handler Types

@@ -6,6 +6,7 @@ import type { CCRConfig, Provider, RouterConfig } from '../../core/types';
 import { postMessage } from '../lib/protocol';
 import { ProvidersEditor } from './ProvidersEditor';
 import { RouterEditor } from './RouterEditor';
+import { ProviderSetupWizard } from './ProviderSetupWizard';
 
 // =============================================================================
 // Types
@@ -228,6 +229,7 @@ export function ConfigEditor({
   const [localConfig, setLocalConfig] = useState<CCRConfig>(config);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [showSetupWizard, setShowSetupWizard] = useState(false);
 
   // Update local config when prop changes
   React.useEffect(() => {
@@ -252,6 +254,22 @@ export function ConfigEditor({
       postMessage({ type: 'addProvider', payload: provider });
     },
     [localConfig.Providers, updateConfig]
+  );
+
+  // Handle wizard completion - adds provider and updates routing
+  const handleWizardComplete = useCallback(
+    (provider: Provider, routing: Partial<RouterConfig>) => {
+      // Add the new provider
+      const newProviders = [...(localConfig.Providers || []), provider];
+      const newRouter = { ...(localConfig.Router || {}), ...routing };
+
+      updateConfig({ Providers: newProviders, Router: newRouter });
+      postMessage({ type: 'addProvider', payload: provider });
+      postMessage({ type: 'updateRouter', payload: routing });
+
+      setShowSetupWizard(false);
+    },
+    [localConfig.Providers, localConfig.Router, updateConfig]
   );
 
   const handleUpdateProvider = useCallback(
@@ -306,6 +324,19 @@ export function ConfigEditor({
     }, 1000);
   }, [localConfig]);
 
+  // Show wizard overlay
+  if (showSetupWizard) {
+    return (
+      <div className="space-y-4">
+        <ProviderSetupWizard
+          onComplete={handleWizardComplete}
+          onCancel={() => setShowSetupWizard(false)}
+          existingProviderNames={(localConfig.Providers || []).map((p) => p.name)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Section Navigation */}
@@ -318,12 +349,32 @@ export function ConfigEditor({
       {/* Section Content */}
       <div className="min-h-[400px]">
         {activeSection === 'providers' && (
-          <ProvidersEditor
-            providers={localConfig.Providers || []}
-            onAdd={handleAddProvider}
-            onUpdate={handleUpdateProvider}
-            onRemove={handleRemoveProvider}
-          />
+          <>
+            {/* Quick Actions */}
+            <div className="mb-4 p-3 rounded border" style={{ borderColor: 'var(--vscode-input-border)' }}>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-medium">Quick Setup</h3>
+                  <p className="text-sm opacity-60">
+                    Connect to Ollama, vLLM, LM Studio, or any OpenAI-compatible endpoint
+                  </p>
+                </div>
+                <button
+                  className="btn"
+                  onClick={() => setShowSetupWizard(true)}
+                >
+                  Setup Provider
+                </button>
+              </div>
+            </div>
+
+            <ProvidersEditor
+              providers={localConfig.Providers || []}
+              onAdd={handleAddProvider}
+              onUpdate={handleUpdateProvider}
+              onRemove={handleRemoveProvider}
+            />
+          </>
         )}
 
         {activeSection === 'router' && (

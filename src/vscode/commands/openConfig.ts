@@ -2,6 +2,7 @@
 import * as vscode from 'vscode';
 import type { ConfigService } from '../services/ConfigService';
 import type { PresetService } from '../services/PresetService';
+import { ModelDiscoveryService } from '../../core/services/ModelDiscoveryService';
 
 let configPanel: vscode.WebviewPanel | undefined;
 
@@ -113,6 +114,117 @@ async function handleWebviewMessage(
         vscode.window.showWarningMessage(msg);
       } else {
         vscode.window.showInformationMessage(msg);
+      }
+      break;
+    }
+
+    // Provider Setup Wizard handlers
+    case 'testEndpoint': {
+      const { baseUrl, apiKey } = message.payload;
+      try {
+        const result = await ModelDiscoveryService.testConnection(baseUrl, apiKey);
+        panel.webview.postMessage({ type: 'endpointTestResult', payload: result });
+      } catch (error) {
+        panel.webview.postMessage({
+          type: 'endpointTestResult',
+          payload: { success: false, error: String(error) },
+        });
+      }
+      break;
+    }
+
+    case 'fetchModels': {
+      const { baseUrl, apiKey } = message.payload;
+      try {
+        const result = await ModelDiscoveryService.fetchModels(baseUrl, apiKey);
+        panel.webview.postMessage({ type: 'modelsDiscovered', payload: result });
+      } catch (error) {
+        panel.webview.postMessage({
+          type: 'modelsDiscovered',
+          payload: {
+            success: false,
+            models: [],
+            error: String(error),
+            endpoint: baseUrl,
+          },
+        });
+      }
+      break;
+    }
+
+    case 'addProvider': {
+      try {
+        const config = await configService.getConfig();
+        const newProviders = [...config.Providers, message.payload];
+        await configService.updateConfig({ Providers: newProviders });
+        panel.webview.postMessage({
+          type: 'toast',
+          payload: { message: `Provider "${message.payload.name}" added`, variant: 'success' },
+        });
+      } catch (error) {
+        panel.webview.postMessage({
+          type: 'error',
+          payload: { code: 'ADD_PROVIDER_ERROR', message: String(error) },
+        });
+      }
+      break;
+    }
+
+    case 'updateProvider': {
+      try {
+        const config = await configService.getConfig();
+        const { originalName, provider } = message.payload;
+        const newProviders = config.Providers.map((p) =>
+          p.name === originalName ? provider : p
+        );
+        await configService.updateConfig({ Providers: newProviders });
+        panel.webview.postMessage({
+          type: 'toast',
+          payload: { message: `Provider "${provider.name}" updated`, variant: 'success' },
+        });
+      } catch (error) {
+        panel.webview.postMessage({
+          type: 'error',
+          payload: { code: 'UPDATE_PROVIDER_ERROR', message: String(error) },
+        });
+      }
+      break;
+    }
+
+    case 'removeProvider': {
+      try {
+        const config = await configService.getConfig();
+        const newProviders = config.Providers.filter(
+          (p) => p.name !== message.payload.name
+        );
+        await configService.updateConfig({ Providers: newProviders });
+        panel.webview.postMessage({
+          type: 'toast',
+          payload: { message: `Provider "${message.payload.name}" removed`, variant: 'info' },
+        });
+      } catch (error) {
+        panel.webview.postMessage({
+          type: 'error',
+          payload: { code: 'REMOVE_PROVIDER_ERROR', message: String(error) },
+        });
+      }
+      break;
+    }
+
+    case 'updateRouter': {
+      try {
+        const config = await configService.getConfig();
+        const newRouter = { ...config.Router, ...message.payload };
+        await configService.updateConfig({ Router: newRouter });
+        panel.webview.postMessage({
+          type: 'toast',
+          payload: { message: 'Router configuration updated', variant: 'success' },
+        });
+      } catch (error) {
+        panel.webview.postMessage({
+          type: 'error',
+          payload: { code: 'UPDATE_ROUTER_ERROR', message: String(error) },
+        });
       }
       break;
     }
