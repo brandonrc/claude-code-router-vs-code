@@ -18,23 +18,37 @@ export interface RouteResult {
 }
 
 /**
+ * Content block types supported by the Anthropic API
+ */
+type ContentBlockType =
+  | 'text'
+  | 'tool_use'
+  | 'thinking'
+  | 'redacted_thinking'
+  | 'server_tool_use'
+  | 'web_search_tool_result';
+
+/**
  * Streaming state for tracking multi-content block responses
  */
 interface StreamingState {
   messageId: string;
   contentBlocks: Array<{
-    type: 'text' | 'tool_use' | 'thinking';
+    type: ContentBlockType;
     index: number;
     started: boolean;
+    stopped: boolean;
     toolCallId?: string;
     toolName?: string;
     toolArguments?: string;
+    signature?: string;
   }>;
   currentBlockIndex: number;
   inputTokens: number;
   outputTokens: number;
   hasThinking: boolean;
   thinkingContent: string;
+  thinkingBlockIndex: number;
   pendingToolCalls: Map<number, {
     id: string;
     name: string;
@@ -184,7 +198,7 @@ export class ProxyServer {
     res.end(JSON.stringify({
       status: 'ok',
       timestamp: new Date().toISOString(),
-      version: '1.2.0'
+      version: '1.3.0'
     }));
   }
 
@@ -556,6 +570,7 @@ export class ProxyServer {
       outputTokens: 0,
       hasThinking: false,
       thinkingContent: '',
+      thinkingBlockIndex: -1,
       pendingToolCalls: new Map(),
     };
   }
@@ -566,8 +581,13 @@ export class ProxyServer {
   private startContentBlock(
     res: http.ServerResponse,
     state: StreamingState,
-    blockType: 'text' | 'tool_use' | 'thinking',
-    toolCall?: { id: string; name: string }
+    blockType: ContentBlockType,
+    options?: {
+      id?: string;
+      name?: string;
+      toolUseId?: string;
+      content?: unknown;
+    }
   ): number {
     const index = state.contentBlocks.length;
 
@@ -575,15 +595,16 @@ export class ProxyServer {
       type: blockType,
       index,
       started: true,
+      stopped: false,
     };
 
-    if (blockType === 'tool_use' && toolCall) {
-      block.toolCallId = toolCall.id;
-      block.toolName = toolCall.name;
+    if ((blockType === 'tool_use' || blockType === 'server_tool_use') && options) {
+      block.toolCallId = options.id;
+      block.toolName = options.name;
       block.toolArguments = '';
       state.pendingToolCalls.set(index, {
-        id: toolCall.id,
-        name: toolCall.name,
+        id: options.id || '',
+        name: options.name || '',
         arguments: '',
       });
     }
@@ -591,19 +612,44 @@ export class ProxyServer {
     state.contentBlocks.push(block);
     state.currentBlockIndex = index;
 
-    // Send content_block_start event
+    // Build content_block based on type
     let contentBlock: Record<string, unknown>;
-    if (blockType === 'text') {
-      contentBlock = { type: 'text', text: '' };
-    } else if (blockType === 'thinking') {
-      contentBlock = { type: 'thinking', thinking: '' };
-    } else {
-      contentBlock = {
-        type: 'tool_use',
-        id: toolCall?.id || '',
-        name: toolCall?.name || '',
-        input: {},
-      };
+    switch (blockType) {
+      case 'text':
+        contentBlock = { type: 'text', text: '' };
+        break;
+      case 'thinking':
+        contentBlock = { type: 'thinking', thinking: '' };
+        state.thinkingBlockIndex = index;
+        break;
+      case 'redacted_thinking':
+        contentBlock = { type: 'redacted_thinking', data: '' };
+        break;
+      case 'tool_use':
+        contentBlock = {
+          type: 'tool_use',
+          id: options?.id || '',
+          name: options?.name || '',
+          input: {},
+        };
+        break;
+      case 'server_tool_use':
+        contentBlock = {
+          type: 'server_tool_use',
+          id: options?.id || '',
+          name: options?.name || '',
+          input: {},
+        };
+        break;
+      case 'web_search_tool_result':
+        contentBlock = {
+          type: 'web_search_tool_result',
+          tool_use_id: options?.toolUseId || '',
+          content: options?.content || [],
+        };
+        break;
+      default:
+        contentBlock = { type: blockType };
     }
 
     res.write(`event: content_block_start\ndata: ${JSON.stringify({
@@ -621,13 +667,14 @@ export class ProxyServer {
   private stopContentBlock(
     res: http.ServerResponse,
     state: StreamingState,
-    index: number
+    index: number,
+    options?: { signature?: string }
   ): void {
     const block = state.contentBlocks[index];
-    if (!block || !block.started) return;
+    if (!block || !block.started || block.stopped) return;
 
-    // For tool_use blocks, send final input_json_delta with parsed JSON
-    if (block.type === 'tool_use') {
+    // For tool_use blocks, validate JSON is complete
+    if (block.type === 'tool_use' || block.type === 'server_tool_use') {
       const toolCall = state.pendingToolCalls.get(index);
       if (toolCall && toolCall.arguments) {
         try {
@@ -640,10 +687,41 @@ export class ProxyServer {
       }
     }
 
+    // For thinking blocks, send signature_delta before stopping
+    if (block.type === 'thinking' && options?.signature) {
+      block.signature = options.signature;
+      res.write(`event: content_block_delta\ndata: ${JSON.stringify({
+        type: 'content_block_delta',
+        index,
+        delta: { type: 'signature_delta', signature: options.signature },
+      })}\n\n`);
+    }
+
+    block.stopped = true;
     res.write(`event: content_block_stop\ndata: ${JSON.stringify({
       type: 'content_block_stop',
       index,
     })}\n\n`);
+  }
+
+  /**
+   * Send a ping event to keep connection alive
+   */
+  private sendPing(res: http.ServerResponse): void {
+    res.write(`event: ping\ndata: ${JSON.stringify({ type: 'ping' })}\n\n`);
+  }
+
+  /**
+   * Generate a placeholder signature for thinking blocks
+   * Note: This is a placeholder - real signatures come from Anthropic's servers
+   */
+  private generateThinkingSignature(content: string): string {
+    // Generate a base64-encoded placeholder signature
+    // In real Anthropic responses, this is a cryptographic signature
+    const hash = Buffer.from(
+      `thinking_${content.length}_${Date.now()}`
+    ).toString('base64');
+    return `EqQBCgIYAh${hash.slice(0, 40)}`;
   }
 
   /**
@@ -801,8 +879,16 @@ export class ProxyServer {
             if (choice?.finish_reason) {
               // Close all open content blocks
               for (let i = 0; i < state.contentBlocks.length; i++) {
-                if (state.contentBlocks[i].started) {
-                  this.stopContentBlock(res, state, i);
+                const block = state.contentBlocks[i];
+                if (block.started && !block.stopped) {
+                  // For thinking blocks, generate a placeholder signature
+                  if (block.type === 'thinking') {
+                    this.stopContentBlock(res, state, i, {
+                      signature: this.generateThinkingSignature(state.thinkingContent),
+                    });
+                  } else {
+                    this.stopContentBlock(res, state, i);
+                  }
                 }
               }
 
@@ -867,9 +953,11 @@ export class ProxyServer {
 
     // Handle reasoning/thinking content (OpenAI o1/DeepSeek style)
     if (message?.reasoning_content) {
+      const thinkingContent = message.reasoning_content as string;
       content.push({
         type: 'thinking',
-        thinking: message.reasoning_content,
+        thinking: thinkingContent,
+        signature: this.generateThinkingSignature(thinkingContent),
       });
     }
 
