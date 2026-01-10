@@ -68,15 +68,17 @@ async function handleWebviewMessage(
   presetService: PresetService
 ): Promise<void> {
   switch (message.type) {
-    case 'ready':
+    case 'ready': {
       const config = await configService.getConfig();
       panel.webview.postMessage({ type: 'configLoaded', payload: config });
       break;
+    }
 
-    case 'getConfig':
+    case 'getConfig': {
       const currentConfig = await configService.getConfig();
       panel.webview.postMessage({ type: 'configLoaded', payload: currentConfig });
       break;
+    }
 
     case 'saveConfig':
       try {
@@ -93,16 +95,17 @@ async function handleWebviewMessage(
       }
       break;
 
-    case 'getPresets':
+    case 'getPresets': {
       const presets = await presetService.listPresets();
       panel.webview.postMessage({ type: 'presetsLoaded', payload: presets });
       break;
+    }
 
     case 'openExternal':
       vscode.env.openExternal(vscode.Uri.parse(message.payload.url));
       break;
 
-    case 'showMessage':
+    case 'showMessage': {
       const { level, message: msg } = message.payload;
       if (level === 'error') {
         vscode.window.showErrorMessage(msg);
@@ -112,6 +115,7 @@ async function handleWebviewMessage(
         vscode.window.showInformationMessage(msg);
       }
       break;
+    }
 
     default:
       console.warn('Unknown message type:', message.type);

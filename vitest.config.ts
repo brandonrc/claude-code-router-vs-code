@@ -52,9 +52,9 @@ export default defineConfig({
     // Globals
     globals: true,
 
-    // Mock configuration
-    mockReset: true,
-    restoreMocks: true,
+    // Mock configuration - use clearMocks instead of mockReset to preserve mock implementations
+    clearMocks: true,
+    restoreMocks: false,
 
     // Timeout
     testTimeout: 10000,

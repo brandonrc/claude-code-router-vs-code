@@ -251,7 +251,7 @@ function registerManagePresetsCommand(
         );
         break;
 
-      case 'View Details':
+      case 'View Details': {
         const preset = await presetService.loadPreset(selected.preset.name);
         const details = [
           `Name: ${selected.preset.name}`,
@@ -264,8 +264,9 @@ function registerManagePresetsCommand(
 
         vscode.window.showInformationMessage(details, { modal: true });
         break;
+      }
 
-      case 'Delete':
+      case 'Delete': {
         const confirm = await vscode.window.showWarningMessage(
           `Are you sure you want to delete preset "${selected.label}"?`,
           { modal: true },
@@ -278,6 +279,7 @@ function registerManagePresetsCommand(
           vscode.commands.executeCommand('ccr.refreshPresets');
         }
         break;
+      }
     }
   });
 }

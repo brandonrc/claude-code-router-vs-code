@@ -23,12 +23,13 @@ export class SSEParserTransform extends TransformStream<string, SSEEvent> {
   private currentEvent: SSEEvent = {};
 
   constructor() {
+    // Store reference for use in callbacks - initialized after super()
+    // eslint-disable-next-line @typescript-eslint/no-this-alias, prefer-const
     let instance: SSEParserTransform;
 
     super({
       start: () => {
-        // @ts-ignore - we need to access 'this' from the outer class
-        instance = this;
+        // Instance will be assigned after super() completes
       },
       transform: (chunk: string, controller) => {
         instance.handleChunk(chunk, controller);
@@ -37,6 +38,10 @@ export class SSEParserTransform extends TransformStream<string, SSEEvent> {
         instance.handleFlush(controller);
       },
     });
+
+    // Now 'this' is available after super() completes
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    instance = this;
   }
 
   /**

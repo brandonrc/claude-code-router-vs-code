@@ -59,11 +59,17 @@ describe('ConfigService', () => {
     // Get reference to mocked fs
     mockFs = vscode.workspace.fs;
 
-    // Setup default fs mock behavior
-    (mockFs.readFile as Mock).mockResolvedValue(
-      Buffer.from(JSON.stringify(sampleConfig))
+    // Track written config to return on subsequent reads
+    let storedConfig = JSON.stringify(sampleConfig);
+
+    // Setup default fs mock behavior with proper read/write tracking
+    (mockFs.readFile as Mock).mockImplementation(() =>
+      Promise.resolve(Buffer.from(storedConfig))
     );
-    (mockFs.writeFile as Mock).mockResolvedValue(undefined);
+    (mockFs.writeFile as Mock).mockImplementation((_uri: unknown, content: Uint8Array) => {
+      storedConfig = Buffer.from(content).toString('utf-8');
+      return Promise.resolve();
+    });
     (mockFs.stat as Mock).mockResolvedValue({ type: vscode.FileType.File });
     (mockFs.createDirectory as Mock).mockResolvedValue(undefined);
     (mockFs.readDirectory as Mock).mockResolvedValue([]);

@@ -343,7 +343,7 @@ export class PresetService implements IPresetService {
     const entries = zip.getEntries();
 
     // Find manifest.json to get preset name
-    let manifestEntry = entries.find((e) =>
+    const manifestEntry = entries.find((e) =>
       e.entryName.endsWith('manifest.json')
     );
 
