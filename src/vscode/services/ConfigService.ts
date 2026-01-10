@@ -28,10 +28,18 @@ import {
   type BackupResult,
 } from '../../core/config';
 
+// Workspace config file name
+const WORKSPACE_CONFIG_FILE = '.vscode/ccr-config.json';
+
 export class ConfigService implements IConfigService {
   private config: CCRConfig | null = null;
   private configWatchers: Set<(config: CCRConfig) => void> = new Set();
   private fileWatcher: vscode.FileSystemWatcher | null = null;
+  private workspaceWatcher: vscode.FileSystemWatcher | null = null;
+
+  // Event emitter for config changes
+  private readonly _onConfigChange = new vscode.EventEmitter<CCRConfig>();
+  public readonly onConfigChange = this._onConfigChange.event;
 
   constructor(
     private context: vscode.ExtensionContext,
@@ -50,37 +58,188 @@ export class ConfigService implements IConfigService {
 
     // Watch for file changes
     this.setupFileWatcher();
+    this.setupWorkspaceWatcher();
   }
 
   /**
-   * Get current configuration
+   * Get current configuration (merged: global + workspace overrides)
    */
   async getConfig(): Promise<CCRConfig> {
     if (this.config) {
       return this.config;
     }
 
+    // Load global config
+    const globalConfig = await this.loadGlobalConfig();
+
+    // Load workspace config (if exists)
+    const workspaceConfig = await this.loadWorkspaceConfig();
+
+    // Merge configs: workspace overrides global
+    this.config = this.mergeConfigs(globalConfig, workspaceConfig);
+
+    return this.config;
+  }
+
+  /**
+   * Load the global configuration file
+   */
+  private async loadGlobalConfig(): Promise<CCRConfig> {
     const configPath = this.getConfigPath();
 
     try {
-      // Use the core config reader with env var interpolation
-      this.config = await coreReadConfigFile({
+      return await coreReadConfigFile({
         configPath,
         interpolate: true,
       });
-
-      return this.config;
     } catch (error) {
-      // If file doesn't exist, return default config
       if (
         (error as any).code === 'FileNotFound' ||
         (error as NodeJS.ErrnoException).code === 'ENOENT'
       ) {
-        this.config = { ...DEFAULT_CONFIG } as CCRConfig;
-        return this.config;
+        return { ...DEFAULT_CONFIG } as CCRConfig;
       }
       throw error;
     }
+  }
+
+  /**
+   * Load workspace-specific configuration (if exists)
+   */
+  private async loadWorkspaceConfig(): Promise<Partial<CCRConfig> | null> {
+    const workspacePath = this.getWorkspaceConfigPath();
+    if (!workspacePath) {
+      return null;
+    }
+
+    try {
+      return await coreReadConfigFile({
+        configPath: workspacePath,
+        interpolate: true,
+      });
+    } catch {
+      // Workspace config is optional, ignore errors
+      return null;
+    }
+  }
+
+  /**
+   * Merge global and workspace configs
+   * Workspace config overrides specific fields, providers are merged by name
+   */
+  private mergeConfigs(
+    global: CCRConfig,
+    workspace: Partial<CCRConfig> | null
+  ): CCRConfig {
+    if (!workspace) {
+      return global;
+    }
+
+    const merged = { ...global };
+
+    // Merge Router (workspace overrides)
+    if (workspace.Router) {
+      merged.Router = { ...global.Router, ...workspace.Router };
+    }
+
+    // Merge Providers (by name, workspace wins for same-named providers)
+    if (workspace.Providers && workspace.Providers.length > 0) {
+      const providerMap = new Map<string, Provider>();
+
+      // Add global providers first
+      for (const p of global.Providers || []) {
+        providerMap.set(p.name, p);
+      }
+
+      // Override/add workspace providers
+      for (const p of workspace.Providers) {
+        providerMap.set(p.name, p);
+      }
+
+      merged.Providers = Array.from(providerMap.values());
+    }
+
+    // Override simple fields
+    if (workspace.PORT !== undefined) merged.PORT = workspace.PORT;
+    if (workspace.HOST !== undefined) merged.HOST = workspace.HOST;
+    if (workspace.LOG !== undefined) merged.LOG = workspace.LOG;
+    if (workspace.LOG_LEVEL !== undefined) merged.LOG_LEVEL = workspace.LOG_LEVEL;
+    if (workspace.APIKEY !== undefined) merged.APIKEY = workspace.APIKEY;
+    if (workspace.API_TIMEOUT_MS !== undefined) merged.API_TIMEOUT_MS = workspace.API_TIMEOUT_MS;
+
+    return merged;
+  }
+
+  /**
+   * Get the workspace config file path (if in a workspace)
+   */
+  getWorkspaceConfigPath(): string | null {
+    const folders = vscode.workspace.workspaceFolders;
+    if (!folders || folders.length === 0) {
+      return null;
+    }
+
+    return path.join(folders[0].uri.fsPath, WORKSPACE_CONFIG_FILE);
+  }
+
+  /**
+   * Check if workspace config exists
+   */
+  async hasWorkspaceConfig(): Promise<boolean> {
+    const workspacePath = this.getWorkspaceConfigPath();
+    if (!workspacePath) {
+      return false;
+    }
+    return fileExists(workspacePath);
+  }
+
+  /**
+   * Create workspace config file with current settings
+   */
+  async createWorkspaceConfig(config?: Partial<CCRConfig>): Promise<void> {
+    const workspacePath = this.getWorkspaceConfigPath();
+    if (!workspacePath) {
+      throw new Error('No workspace folder open');
+    }
+
+    // Ensure .vscode directory exists
+    const vscodeDir = path.dirname(workspacePath);
+    await ensureDir(vscodeDir);
+
+    // Write workspace config
+    const workspaceConfig = config || {
+      Router: {},
+      Providers: [],
+    };
+
+    await coreWriteConfigFile(workspaceConfig as CCRConfig, {
+      configPath: workspacePath,
+      backup: false,
+    });
+
+    // Reload
+    this.config = null;
+    await this.getConfig();
+    this.notifyWatchers();
+  }
+
+  /**
+   * Open workspace config in editor (creates if doesn't exist)
+   */
+  async openWorkspaceConfigInEditor(): Promise<void> {
+    const workspacePath = this.getWorkspaceConfigPath();
+    if (!workspacePath) {
+      vscode.window.showWarningMessage('No workspace folder open');
+      return;
+    }
+
+    if (!(await this.hasWorkspaceConfig())) {
+      await this.createWorkspaceConfig();
+    }
+
+    const uri = vscode.Uri.file(workspacePath);
+    const document = await vscode.workspace.openTextDocument(uri);
+    await vscode.window.showTextDocument(document);
   }
 
   /**
@@ -375,10 +534,43 @@ export class ConfigService implements IConfigService {
    */
   private notifyWatchers(): void {
     if (this.config) {
+      // Legacy callback watchers
       for (const watcher of this.configWatchers) {
         watcher(this.config);
       }
+
+      // Event emitter
+      this._onConfigChange.fire(this.config);
     }
+  }
+
+  /**
+   * Setup watcher for workspace config file
+   */
+  private setupWorkspaceWatcher(): void {
+    const folders = vscode.workspace.workspaceFolders;
+    if (!folders || folders.length === 0) {
+      return;
+    }
+
+    const pattern = new vscode.RelativePattern(
+      folders[0],
+      WORKSPACE_CONFIG_FILE
+    );
+
+    this.workspaceWatcher = vscode.workspace.createFileSystemWatcher(pattern);
+
+    const reloadConfig = async () => {
+      this.config = null;
+      await this.getConfig();
+      this.notifyWatchers();
+    };
+
+    this.workspaceWatcher.onDidChange(reloadConfig);
+    this.workspaceWatcher.onDidCreate(reloadConfig);
+    this.workspaceWatcher.onDidDelete(reloadConfig);
+
+    this.context.subscriptions.push(this.workspaceWatcher);
   }
 
   /**
@@ -386,6 +578,8 @@ export class ConfigService implements IConfigService {
    */
   dispose(): void {
     this.fileWatcher?.dispose();
+    this.workspaceWatcher?.dispose();
+    this._onConfigChange.dispose();
     this.configWatchers.clear();
   }
 }

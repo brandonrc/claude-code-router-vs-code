@@ -1,8 +1,8 @@
 {
   "name": "vscode-ccr",
   "displayName": "Claude Code Router",
-  "description": "Route Claude Code requests to different LLM providers directly from VS Code",
-  "version": "1.0.0",
+  "description": "Route Claude Code requests to different LLM providers directly from VS Code with embedded proxy server",
+  "version": "1.1.0",
   "publisher": "musistudio",
   "license": "MIT",
   "repository": {
@@ -37,6 +37,11 @@
         "icon": "$(settings-gear)"
       },
       {
+        "command": "ccr.openWorkspaceConfig",
+        "title": "CCR: Open Workspace Configuration",
+        "icon": "$(file-code)"
+      },
+      {
         "command": "ccr.selectModel",
         "title": "CCR: Select Model",
         "icon": "$(symbol-method)"
@@ -60,6 +65,41 @@
         "command": "ccr.refreshProviders",
         "title": "CCR: Refresh Providers",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "ccr.startServer",
+        "title": "CCR: Start Proxy Server",
+        "icon": "$(play)"
+      },
+      {
+        "command": "ccr.stopServer",
+        "title": "CCR: Stop Proxy Server",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "ccr.toggleServer",
+        "title": "CCR: Toggle Proxy Server",
+        "icon": "$(radio-tower)"
+      },
+      {
+        "command": "ccr.restartServer",
+        "title": "CCR: Restart Proxy Server",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "ccr.serverStatus",
+        "title": "CCR: Server Status",
+        "icon": "$(info)"
+      },
+      {
+        "command": "ccr.showServerLogs",
+        "title": "CCR: Show Server Logs",
+        "icon": "$(output)"
+      },
+      {
+        "command": "ccr.copyServerUrl",
+        "title": "CCR: Copy Server URL",
+        "icon": "$(clippy)"
       }
     ],
     "viewsContainers": {
@@ -106,6 +146,9 @@
           "command": "ccr.openConfig"
         },
         {
+          "command": "ccr.openWorkspaceConfig"
+        },
+        {
           "command": "ccr.selectModel"
         },
         {
@@ -116,6 +159,27 @@
         },
         {
           "command": "ccr.managePresets"
+        },
+        {
+          "command": "ccr.startServer"
+        },
+        {
+          "command": "ccr.stopServer"
+        },
+        {
+          "command": "ccr.toggleServer"
+        },
+        {
+          "command": "ccr.restartServer"
+        },
+        {
+          "command": "ccr.serverStatus"
+        },
+        {
+          "command": "ccr.showServerLogs"
+        },
+        {
+          "command": "ccr.copyServerUrl"
         }
       ]
     },
@@ -154,7 +218,8 @@
       {
         "fileMatch": [
           "**/claude-code-router/config.json",
-          "**/claude-code-router.json"
+          "**/claude-code-router.json",
+          "**/.vscode/ccr-config.json"
         ],
         "url": "./schemas/config.schema.json"
       }
