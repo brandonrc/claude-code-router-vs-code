@@ -2,7 +2,7 @@
   "name": "vscode-ccr",
   "displayName": "Claude Code Router",
   "description": "Route Claude Code requests to different LLM providers directly from VS Code with embedded proxy server",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publisher": "musistudio",
   "license": "MIT",
   "repository": {
@@ -105,6 +105,16 @@
         "command": "ccr.copyServerUrl",
         "title": "CCR: Copy Server URL",
         "icon": "$(clippy)"
+      },
+      {
+        "command": "ccr.configureClaudeCode",
+        "title": "CCR: Configure Claude Code to Use Proxy",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "ccr.removeClaudeCodeConfig",
+        "title": "CCR: Remove Claude Code Proxy Config",
+        "icon": "$(trash)"
       }
     ],
     "viewsContainers": {
@@ -217,6 +227,14 @@
         {
           "command": "ccr.openWorkspaceConfig",
           "group": "config@2"
+        },
+        {
+          "command": "ccr.configureClaudeCode",
+          "group": "claude@1"
+        },
+        {
+          "command": "ccr.removeClaudeCodeConfig",
+          "group": "claude@2"
         }
       ],
       "commandPalette": [
@@ -261,6 +279,12 @@
         },
         {
           "command": "ccr.copyServerUrl"
+        },
+        {
+          "command": "ccr.configureClaudeCode"
+        },
+        {
+          "command": "ccr.removeClaudeCodeConfig"
         }
       ]
     },
@@ -275,7 +299,12 @@
         "ccr.autoStart": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically initialize CCR when VS Code starts"
+          "description": "Automatically start the proxy server when VS Code starts"
+        },
+        "ccr.autoConfigureClaudeCode": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically configure Claude Code to use the proxy when server starts"
         },
         "ccr.showStatusBar": {
           "type": "boolean",

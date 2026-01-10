@@ -111,5 +111,88 @@ export function registerServerCommands(
     })
   );
 
+  // Configure Claude Code to use proxy
+  commands.push(
+    vscode.commands.registerCommand('ccr.configureClaudeCode', async () => {
+      const status = serverService.getStatus();
+
+      if (!status.running) {
+        const startFirst = await vscode.window.showWarningMessage(
+          'CCR Proxy Server is not running. Start it first?',
+          'Start Server',
+          'Cancel'
+        );
+
+        if (startFirst === 'Start Server') {
+          await serverService.start();
+        } else {
+          return;
+        }
+      }
+
+      // Ask user for scope
+      const scope = await vscode.window.showQuickPick(
+        [
+          {
+            label: '$(folder) Project (Local)',
+            description: '.claude/settings.local.json - gitignored, this machine only',
+            value: 'local' as const,
+          },
+          {
+            label: '$(git-branch) Project (Shared)',
+            description: '.claude/settings.json - commit to git for team',
+            value: 'project' as const,
+          },
+          {
+            label: '$(home) User',
+            description: '~/.claude/settings.json - all projects on this machine',
+            value: 'user' as const,
+          },
+        ],
+        {
+          placeHolder: 'Where should Claude Code configuration be saved?',
+          title: 'Configure Claude Code Proxy',
+        }
+      );
+
+      if (scope) {
+        await serverService.configureClaudeCode(scope.value);
+      }
+    })
+  );
+
+  // Remove Claude Code proxy configuration
+  commands.push(
+    vscode.commands.registerCommand('ccr.removeClaudeCodeConfig', async () => {
+      const scope = await vscode.window.showQuickPick(
+        [
+          {
+            label: '$(folder) Project (Local)',
+            description: '.claude/settings.local.json',
+            value: 'local' as const,
+          },
+          {
+            label: '$(git-branch) Project (Shared)',
+            description: '.claude/settings.json',
+            value: 'project' as const,
+          },
+          {
+            label: '$(home) User',
+            description: '~/.claude/settings.json',
+            value: 'user' as const,
+          },
+        ],
+        {
+          placeHolder: 'Which Claude Code configuration should be removed?',
+          title: 'Remove Claude Code Proxy Config',
+        }
+      );
+
+      if (scope) {
+        await serverService.removeClaudeCodeConfig(scope.value);
+      }
+    })
+  );
+
   return commands;
 }

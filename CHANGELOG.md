@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-01-09
+
+### Added
+
+- **Automatic Claude Code Configuration**: Seamless integration with Claude Code VS Code extension
+  - Automatically configures Claude Code to use CCR proxy when server starts
+  - Creates `.claude/settings.local.json` with proxy environment variables (HTTPS_PROXY, HTTP_PROXY)
+  - Auto-adds settings file to `.gitignore` to keep credentials local
+  - Configurable via `ccr.autoConfigureClaudeCode` setting (enabled by default)
+
+- **New Commands for Claude Code Integration**:
+  - `CCR: Configure Claude Code to Use Proxy` - Manually configure Claude Code with scope selection
+  - `CCR: Remove Claude Code Proxy Config` - Remove proxy configuration from Claude Code settings
+
+- **Configuration Scope Options**: Choose where to save Claude Code settings
+  - Project (Local): `.claude/settings.local.json` - gitignored, machine-specific
+  - Project (Shared): `.claude/settings.json` - commit to git for team sharing
+  - User: `~/.claude/settings.json` - applies to all projects
+
+- **ClaudeCodeConfigService**: Core service for managing Claude Code settings
+  - `configureProxy()` - Configure Claude Code to use a proxy URL
+  - `removeProxyConfig()` - Remove proxy configuration
+  - `isConfiguredForProxy()` - Check if Claude Code is configured for a specific proxy
+
+### Changed
+
+- Server status now includes `claudeCodeConfigured` flag
+- Server submenu includes Claude Code configuration commands
+- Version is now read dynamically from package.json (no more hardcoded version)
+
 ## [1.4.0] - 2026-01-09
 
 ### Added
@@ -153,7 +183,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test coverage thresholds
 - Package bundling with vsce
 
-[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.1.0...v1.2.0
