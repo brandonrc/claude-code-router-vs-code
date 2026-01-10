@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-01-09
+
+### Added
+
+- **Tool Call Streaming**: Full support for streaming tool calls from OpenAI-compatible providers
+  - Real-time `input_json_delta` events for progressive argument streaming
+  - Proper content block lifecycle (start/delta/stop) for each tool
+  - Argument accumulation and JSON validation
+  - Automatic tool ID generation when not provided
+
+- **Thinking Block Support**: Reconstruct thinking/reasoning blocks in responses
+  - Extract `reasoning_content` from OpenAI o1/DeepSeek responses
+  - Stream as `thinking` content blocks with `thinking_delta` events
+  - Support in both streaming and non-streaming modes
+
+- **Multi-Content Block Tracking**: Proper handling of mixed content types
+  - Dynamic content block index management
+  - Support for text + tool_use + thinking in same response
+  - Correct block lifecycle management across types
+
+### Fixed
+
+- Tool arguments now properly streamed as `input_json_delta` instead of being dropped
+- Content blocks now have proper indices instead of hardcoded 0
+- Stop events now properly close all open content blocks
+- JSON parsing errors in tool arguments now logged as warnings instead of failing
+
 ## [1.1.0] - 2026-01-10
 
 ### Added
@@ -70,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test coverage thresholds
 - Package bundling with vsce
 
-[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/brandonrc/claude-code-router-vs-code/releases/tag/v1.0.0
