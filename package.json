@@ -200,7 +200,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "concurrently": "^8.2.2",
-    "esbuild": "^0.19.0",
+    "esbuild": "^0.27.2",
     "eslint": "^8.0.0",
     "lucide-react": "^0.525.0",
     "postcss": "^8.4.49",
