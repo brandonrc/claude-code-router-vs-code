@@ -3,14 +3,15 @@
 
 import * as vscode from 'vscode';
 import { ProxyServer, findWorkspacePort, findAvailablePort } from '../../core/server';
-import type { CCRConfig } from '../../core/types';
 import { ConfigService } from './ConfigService';
+import { ClaudeCodeConfigService } from './ClaudeCodeConfigService';
 
 export interface ServerStatus {
   running: boolean;
   host: string | null;
   port: number | null;
   workspacePath: string | null;
+  claudeCodeConfigured: boolean;
 }
 
 /**
@@ -84,6 +85,26 @@ export class ProxyServerService implements vscode.Disposable {
       // Store the actual port used (might differ if configured port was in use)
       await this.storeServerAddress(address.host, address.port);
 
+      // Auto-configure Claude Code to use the proxy
+      const autoConfigClaudeCode = vscode.workspace
+        .getConfiguration('ccr')
+        .get('autoConfigureClaudeCode', true);
+
+      if (autoConfigClaudeCode && this.workspacePath) {
+        const proxyUrl = `http://${address.host}:${address.port}`;
+        const result = await ClaudeCodeConfigService.configureProxy(
+          proxyUrl,
+          'local',
+          this.workspacePath
+        );
+
+        if (result.success) {
+          this.log('info', `Configured Claude Code to use proxy: ${proxyUrl}`);
+        } else {
+          this.log('warn', `Failed to configure Claude Code: ${result.message}`);
+        }
+      }
+
       this.updateStatusBar(true, address.port);
       this._onStatusChange.fire(this.getStatus());
 
@@ -143,11 +164,24 @@ export class ProxyServerService implements vscode.Disposable {
    */
   getStatus(): ServerStatus {
     const address = this.server?.getAddress();
+    const proxyUrl = address ? `http://${address.host}:${address.port}` : null;
+
+    // Check if Claude Code is configured for this proxy
+    let claudeCodeConfigured = false;
+    if (proxyUrl && this.workspacePath) {
+      const configStatus = ClaudeCodeConfigService.isConfiguredForProxy(
+        proxyUrl,
+        this.workspacePath
+      );
+      claudeCodeConfigured = configStatus.configured;
+    }
+
     return {
       running: this.server?.isRunning() ?? false,
       host: address?.host ?? null,
       port: address?.port ?? null,
       workspacePath: this.workspacePath,
+      claudeCodeConfigured,
     };
   }
 
@@ -158,6 +192,66 @@ export class ProxyServerService implements vscode.Disposable {
     const address = this.server?.getAddress();
     if (!address) return null;
     return `http://${address.host}:${address.port}`;
+  }
+
+  /**
+   * Manually configure Claude Code to use this proxy
+   * Useful when auto-configuration is disabled or needs to be re-applied
+   */
+  async configureClaudeCode(
+    scope: 'user' | 'project' | 'local' = 'local'
+  ): Promise<boolean> {
+    const proxyUrl = this.getServerUrl();
+    if (!proxyUrl) {
+      vscode.window.showWarningMessage(
+        'CCR Proxy Server is not running. Start the server first.'
+      );
+      return false;
+    }
+
+    const workspacePath = this.workspacePath;
+    if (!workspacePath && scope !== 'user') {
+      vscode.window.showWarningMessage(
+        'No workspace folder open. Cannot configure project-level settings.'
+      );
+      return false;
+    }
+
+    const result = await ClaudeCodeConfigService.configureProxy(
+      proxyUrl,
+      scope,
+      workspacePath || undefined
+    );
+
+    ClaudeCodeConfigService.showResultNotification(result);
+    this._onStatusChange.fire(this.getStatus());
+
+    return result.success;
+  }
+
+  /**
+   * Remove Claude Code proxy configuration
+   */
+  async removeClaudeCodeConfig(
+    scope: 'user' | 'project' | 'local' = 'local'
+  ): Promise<boolean> {
+    const workspacePath = this.workspacePath;
+    if (!workspacePath && scope !== 'user') {
+      vscode.window.showWarningMessage(
+        'No workspace folder open. Cannot modify project-level settings.'
+      );
+      return false;
+    }
+
+    const result = await ClaudeCodeConfigService.removeProxyConfig(
+      scope,
+      workspacePath || undefined
+    );
+
+    ClaudeCodeConfigService.showResultNotification(result);
+    this._onStatusChange.fire(this.getStatus());
+
+    return result.success;
   }
 
   /**

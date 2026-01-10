@@ -2,7 +2,22 @@
 // Uses Node.js built-in http module - no external dependencies
 
 import * as http from 'http';
+import * as fs from 'fs';
+import * as path from 'path';
 import type { CCRConfig, Provider } from '../types';
+
+// Read version from package.json at startup
+let packageVersion = '0.0.0';
+try {
+  const packageJsonPath = path.resolve(__dirname, '../../package.json');
+  if (fs.existsSync(packageJsonPath)) {
+    const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
+    packageVersion = packageJson.version || '0.0.0';
+  }
+} catch {
+  // Fallback version if package.json can't be read
+  packageVersion = '0.0.0';
+}
 
 export interface ProxyServerOptions {
   host?: string;
@@ -198,7 +213,7 @@ export class ProxyServer {
     res.end(JSON.stringify({
       status: 'ok',
       timestamp: new Date().toISOString(),
-      version: '1.3.0'
+      version: packageVersion
     }));
   }
 
