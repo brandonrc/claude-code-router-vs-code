@@ -1,0 +1,75 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.1.0] - 2026-01-10
+
+### Added
+
+- **Embedded Proxy Server**: Full LLM routing proxy built into the extension
+  - Routes Claude API requests (`/v1/messages`) to configured providers
+  - Transforms Anthropic format to OpenAI-compatible format
+  - SSE streaming support with real-time response transformation
+  - Token counting endpoint (`/v1/messages/count_tokens`)
+  - Health check endpoint (`/health`)
+
+- **Dynamic Port Allocation**: Each workspace can have its own proxy port
+  - Automatic port selection from ephemeral range (49152-65535)
+  - Workspace-derived port hashing for consistency across restarts
+  - Port collision detection and automatic retry
+
+- **Workspace Configuration**: Project-specific routing configuration
+  - `.vscode/ccr-config.json` support for per-project settings
+  - Automatic merge with global config (workspace overrides)
+  - File watcher for live config reload
+  - New command: `CCR: Open Workspace Configuration`
+
+- **Server Control Commands**:
+  - `CCR: Start Proxy Server` - Start the embedded proxy
+  - `CCR: Stop Proxy Server` - Stop the embedded proxy
+  - `CCR: Toggle Proxy Server` - Toggle server state
+  - `CCR: Restart Proxy Server` - Restart with new config
+  - `CCR: Server Status` - Show current server status
+  - `CCR: Show Server Logs` - Open server output channel
+  - `CCR: Copy Server URL` - Copy server URL to clipboard
+
+- **Status Bar Integration**: Server status indicator
+  - Shows running state and port number
+  - Click to toggle server on/off
+  - Visual indicator when server is stopped
+
+### Changed
+
+- ConfigService now supports layered configuration (global + workspace)
+- Extension auto-starts proxy server on activation (configurable)
+- Updated description to reflect embedded proxy functionality
+
+## [1.0.0] - 2026-01-09
+
+### Added
+
+- Initial release
+- VS Code extension for Claude Code Router configuration management
+- Provider configuration UI with tree view
+- Preset management (install, export, manage)
+- Environment variable interpolation in config files
+- Configuration backup and restore
+- JSON5 config file support (comments, trailing commas)
+- WebView-based configuration editor
+
+### Fixed
+
+- CI pipeline configuration
+- ESLint setup and linting errors
+- TypeScript configuration
+- Test coverage thresholds
+- Package bundling with vsce
+
+[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/brandonrc/claude-code-router-vs-code/releases/tag/v1.0.0

@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import { registerOpenConfigCommand } from './vscode/commands/openConfig';
 import { registerSelectModelCommand } from './vscode/commands/selectModel';
 import { registerPresetCommands } from './vscode/commands/presets';
+import { registerServerCommands } from './vscode/commands/server';
 
 // Providers
 import { StatusBarProvider } from './vscode/providers/StatusBar';
@@ -15,6 +16,7 @@ import { PresetsTreeProvider } from './vscode/providers/PresetsTree';
 import { ConfigService } from './vscode/services/ConfigService';
 import { PresetService } from './vscode/services/PresetService';
 import { SecretStorageService } from './vscode/services/SecretStorage';
+import { ProxyServerService } from './vscode/services/ProxyServerService';
 
 // Output channel for logging
 let outputChannel: vscode.OutputChannel;
@@ -23,6 +25,7 @@ let outputChannel: vscode.OutputChannel;
 let configService: ConfigService;
 let presetService: PresetService;
 let secretStorageService: SecretStorageService;
+let proxyServerService: ProxyServerService;
 
 // Providers
 let statusBarProvider: StatusBarProvider;
@@ -44,6 +47,7 @@ export async function activate(
     secretStorageService = new SecretStorageService(context.secrets);
     configService = new ConfigService(context, secretStorageService);
     presetService = new PresetService(context, configService);
+    proxyServerService = new ProxyServerService(configService, context);
 
     // Initialize providers
     statusBarProvider = new StatusBarProvider(configService);
@@ -70,6 +74,14 @@ export async function activate(
       // Preset commands
       ...registerPresetCommands(context, presetService, configService),
 
+      // Server commands
+      ...registerServerCommands(context, proxyServerService),
+
+      // Workspace config command
+      vscode.commands.registerCommand('ccr.openWorkspaceConfig', async () => {
+        await configService.openWorkspaceConfigInEditor();
+      }),
+
       // Refresh commands
       vscode.commands.registerCommand('ccr.refreshProviders', () => {
         providersTreeProvider.refresh();
@@ -84,6 +96,7 @@ export async function activate(
     context.subscriptions.push(
       outputChannel,
       statusBarProvider,
+      proxyServerService,
       providersTreeView,
       presetsTreeView,
       ...commandDisposables
@@ -106,6 +119,17 @@ export async function activate(
 
     // Initial load
     await configService.initialize();
+
+    // Auto-start server if enabled
+    const autoStart = config.get('autoStart', true);
+    if (autoStart) {
+      try {
+        await proxyServerService.start();
+        outputChannel.appendLine('Proxy server auto-started');
+      } catch (error) {
+        outputChannel.appendLine(`Failed to auto-start proxy server: ${error}`);
+      }
+    }
 
     outputChannel.appendLine('Claude Code Router extension activated successfully');
   } catch (error) {
@@ -153,6 +177,10 @@ export function getPresetService(): PresetService {
 
 export function getSecretStorageService(): SecretStorageService {
   return secretStorageService;
+}
+
+export function getProxyServerService(): ProxyServerService {
+  return proxyServerService;
 }
 
 export function getOutputChannel(): vscode.OutputChannel {
