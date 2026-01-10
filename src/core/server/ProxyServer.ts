@@ -535,7 +535,7 @@ export class ProxyServer {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    let messageId = `msg_${Date.now()}`;
+    const messageId = `msg_${Date.now()}`;
     let inputTokens = 0;
     let outputTokens = 0;
 
