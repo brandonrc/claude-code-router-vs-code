@@ -1,100 +1,176 @@
 # Claude Code Router - VS Code Extension
 
-Route Claude Code requests to different LLM providers directly from VS Code. Configure providers, manage presets, and switch models without leaving your editor.
+Route Claude Code requests to different LLM providers directly from VS Code. An embedded proxy server transforms Anthropic API calls to work with any OpenAI-compatible endpoint, making it easy to use Claude Code with Ollama, vLLM, LM Studio, or your internal enterprise LLM gateway.
 
 ![VS Code](https://img.shields.io/badge/VS%20Code-1.85+-blue?logo=visualstudiocode)
+![Version](https://img.shields.io/badge/version-1.5.0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Build](https://github.com/brandonrc/claude-code-router-vs-cde/actions/workflows/ci.yml/badge.svg)
+![Build](https://github.com/brandonrc/claude-code-router-vs-code/actions/workflows/ci.yml/badge.svg)
 
-## Features
+## Key Features
 
-- **Provider Management** - Add, edit, and remove LLM providers (OpenRouter, DeepSeek, Gemini, Ollama, etc.)
-- **Model Selection** - Quick-switch between models via Command Palette
-- **Router Configuration** - Set different models for different scenarios (default, background, thinking, long context, web search, image)
-- **Preset System** - Install, export, and share configuration presets
-- **Environment Variables** - Securely reference API keys via `$VAR` or `${VAR}` syntax
-- **Auto-Backup** - Configuration changes are automatically backed up
+- **Embedded Proxy Server** - Routes Claude API requests to any OpenAI-compatible endpoint
+- **Automatic Claude Code Integration** - Configures Claude Code to use the proxy automatically
+- **Provider Setup Wizard** - Easy setup for Ollama, vLLM, LM Studio, and other providers
+- **Model Discovery** - Automatically fetch available models from your endpoints
+- **Scenario-Based Routing** - Different models for different tasks (thinking, background, long context)
+- **Workspace Configuration** - Per-project settings that override global config
+- **Preset System** - Share and reuse configurations across teams
 
-## Installation
+## Quick Start
 
-### From Source
+### 1. Install the Extension
 
+From VSIX:
 ```bash
-# Clone the repository
-git clone https://github.com/brandonrc/claude-code-router-vs-cde.git
-cd claude-code-router-vs-cde
-
-# Install dependencies
-pnpm install
-
-# Build
-pnpm build
-
-# Package (optional)
-pnpm package
+code --install-extension vscode-ccr-1.5.0.vsix
 ```
 
-### From VSIX
+### 2. Run the Provider Setup Wizard
 
-```bash
-code --install-extension vscode-ccr-1.0.0.vsix
+Open Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and run:
+```
+CCR: Setup Provider (Ollama/vLLM/OpenAI)
 ```
 
-## Usage
+The wizard will:
+1. Connect to your OpenAI-compatible endpoint
+2. Discover available models
+3. Configure routing for different scenarios
+4. Start the proxy server
+5. **Automatically configure Claude Code** to use the proxy
 
-### Commands
+### 3. Start Using Claude Code
 
-Open Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and type:
+That's it! Claude Code requests will now route through your configured provider.
+
+## How It Works
+
+```
+┌─────────────┐     ┌──────────────────┐     ┌───────────────────────┐
+│ Claude Code │────▶│ CCR Proxy Server │────▶│ OpenAI-Compatible API │
+│  (VS Code)  │     │  (localhost:XXX) │     │ (Ollama/vLLM/etc)     │
+└─────────────┘     └──────────────────┘     └───────────────────────┘
+                           │
+                    Anthropic ↔ OpenAI
+                    Format Translation
+```
+
+1. **CCR Proxy Server** runs embedded in VS Code on a local port
+2. **Claude Code** is configured (via `.claude/settings.local.json`) to send requests to the proxy
+3. **The proxy translates** Anthropic API format to OpenAI format and back
+4. **Your provider** (Ollama, vLLM, enterprise gateway, etc.) receives standard OpenAI API calls
+
+## Commands
 
 | Command | Description |
 |---------|-------------|
-| `CCR: Open Configuration` | Open the configuration panel |
-| `CCR: Select Model` | Quick-pick to switch default model |
-| `CCR: Install Preset` | Install a preset from GitHub URL |
-| `CCR: Export Preset` | Export current config as a preset |
-| `CCR: Manage Presets` | View and manage installed presets |
+| `CCR: Setup Provider (Ollama/vLLM/OpenAI)` | Wizard to configure a new provider |
+| `CCR: Open Configuration` | Full configuration panel |
+| `CCR: Open Workspace Configuration` | Project-specific settings |
+| `CCR: Start Proxy Server` | Start the embedded proxy |
+| `CCR: Stop Proxy Server` | Stop the proxy |
+| `CCR: Server Status` | Check proxy status and URL |
+| `CCR: Configure Claude Code to Use Proxy` | Manually configure Claude Code |
+| `CCR: Remove Claude Code Proxy Config` | Remove proxy configuration |
+| `CCR: Select Model` | Quick-switch default model |
+| `CCR: Install Preset` | Install preset from URL |
+| `CCR: Export Preset` | Export config as shareable preset |
 
-### Sidebar
+## Configuration
 
-Click the Claude Code Router icon in the Activity Bar to access:
-- **Providers** - View and manage configured providers
-- **Presets** - Browse and apply installed presets
+### Global Configuration
 
-### Configuration
-
-Configuration is stored at `~/.claude-code-router/config.json`:
+Located at `~/.claude-code-router/config.json`:
 
 ```json5
 {
   "Providers": [
     {
-      "name": "openrouter",
-      "api_key": "$OPENROUTER_API_KEY",
-      "api_base_url": "https://openrouter.ai/api/v1",
-      "models": ["anthropic/claude-3.5-sonnet", "google/gemini-pro"]
+      "name": "ollama",
+      "api_key": "ollama",  // Ollama doesn't need a real key
+      "api_base_url": "http://localhost:11434/v1",
+      "models": ["deepseek-r1:70b", "qwen2.5:32b", "llama3:8b"]
     }
   ],
   "Router": {
-    "default": "openrouter,anthropic/claude-3.5-sonnet",
-    "background": "openrouter,google/gemini-pro",
-    "think": "openrouter,anthropic/claude-3.5-sonnet",
-    "longContext": "openrouter,google/gemini-pro",
+    "default": "ollama,deepseek-r1:70b",
+    "background": "ollama,llama3:8b",
+    "think": "ollama,deepseek-r1:70b",
+    "longContext": "ollama,qwen2.5:32b",
     "longContextThreshold": 80000
   }
 }
 ```
 
-### Environment Variables
+### Workspace Configuration
 
-API keys can be referenced using environment variable syntax:
-- `$OPENROUTER_API_KEY`
-- `${OPENAI_API_KEY}`
+Create `.vscode/ccr-config.json` for project-specific settings:
 
-The extension will interpolate these at runtime, keeping your secrets out of config files.
+```json5
+{
+  "Router": {
+    "default": "ollama,codellama:13b"  // Override for this project
+  }
+}
+```
+
+### Claude Code Settings
+
+The extension creates `.claude/settings.local.json` to configure Claude Code:
+
+```json
+{
+  "env": {
+    "HTTPS_PROXY": "http://127.0.0.1:XXXXX",
+    "HTTP_PROXY": "http://127.0.0.1:XXXXX",
+    "NO_PROXY": "localhost,127.0.0.1"
+  }
+}
+```
+
+This file is automatically added to `.gitignore`.
+
+## VS Code Settings
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `ccr.autoStart` | `true` | Auto-start proxy server when VS Code starts |
+| `ccr.autoConfigureClaudeCode` | `true` | Auto-configure Claude Code when proxy starts |
+| `ccr.showStatusBar` | `true` | Show proxy status in status bar |
+| `ccr.configPath` | `""` | Custom path to config.json |
+| `ccr.logLevel` | `"info"` | Logging level (debug, info, warn, error) |
+
+## Router Scenarios
+
+Configure different models for different types of requests:
+
+| Scenario | Description |
+|----------|-------------|
+| `default` | Standard requests |
+| `background` | Background/automated tasks (use smaller, faster models) |
+| `think` | Plan mode / thinking-intensive (use reasoning models) |
+| `longContext` | Requests exceeding `longContextThreshold` tokens |
+| `webSearch` | Web search tasks |
+| `image` | Image-related requests |
+
+## Enterprise Usage
+
+For enterprises that can't access Anthropic directly but have an internal OpenAI-compatible gateway:
+
+1. **Install the extension** on your team's VS Code
+2. **Run the Setup Wizard** pointing to your internal endpoint
+3. **Share the config** by committing `.vscode/ccr-config.json` (without secrets)
+4. **Team members** just need to start the extension - Claude Code will auto-configure
+
+The proxy handles all the Anthropic ↔ OpenAI translation, so Claude Code works seamlessly with your internal models.
 
 ## Development
 
 ```bash
+# Install dependencies
+pnpm install
+
 # Watch mode (rebuilds on changes)
 pnpm watch
 
@@ -106,38 +182,32 @@ pnpm test:coverage
 
 # Lint
 pnpm lint
+
+# Build
+pnpm build
+
+# Package
+pnpm package
 ```
 
 ### Project Structure
 
 ```
 src/
-├── core/                 # Platform-agnostic code
-│   ├── agent/           # Agent system (ImageAgent, etc.)
-│   ├── config/          # Config management, env interpolation
-│   ├── preset/          # Preset export/install/merge
-│   ├── sse/             # SSE stream transforms
-│   └── types.ts         # TypeScript interfaces
-├── vscode/              # VS Code integration
-│   ├── commands/        # Command handlers
-│   ├── providers/       # TreeView providers
-│   └── services/        # ConfigService, PresetService
-└── webview/             # React UI
-    ├── components/      # ConfigEditor, ProvidersEditor, etc.
-    ├── hooks/           # useConfig, usePresets
-    └── lib/             # Message protocol
+├── core/                    # Platform-agnostic code
+│   ├── config/             # Config management, env interpolation
+│   ├── server/             # Embedded proxy server
+│   ├── services/           # ModelDiscovery, ProviderSetup
+│   ├── sse/                # SSE stream transforms
+│   └── types.ts            # TypeScript interfaces
+├── vscode/                  # VS Code integration
+│   ├── commands/           # Command handlers
+│   ├── providers/          # TreeView providers
+│   └── services/           # Config, Preset, ProxyServer, ClaudeCodeConfig
+└── webview/                 # React UI
+    ├── components/         # ConfigEditor, ProviderSetupWizard
+    └── lib/                # Message protocol
 ```
-
-## Router Scenarios
-
-| Scenario | Description |
-|----------|-------------|
-| `default` | Standard requests |
-| `background` | Background/automated tasks |
-| `think` | Plan mode / thinking-intensive |
-| `longContext` | Requests exceeding `longContextThreshold` tokens |
-| `webSearch` | Web search tasks |
-| `image` | Image-related requests |
 
 ## Contributing
 
