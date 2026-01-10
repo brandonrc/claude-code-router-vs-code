@@ -18,6 +18,31 @@ export interface RouteResult {
 }
 
 /**
+ * Streaming state for tracking multi-content block responses
+ */
+interface StreamingState {
+  messageId: string;
+  contentBlocks: Array<{
+    type: 'text' | 'tool_use' | 'thinking';
+    index: number;
+    started: boolean;
+    toolCallId?: string;
+    toolName?: string;
+    toolArguments?: string;
+  }>;
+  currentBlockIndex: number;
+  inputTokens: number;
+  outputTokens: number;
+  hasThinking: boolean;
+  thinkingContent: string;
+  pendingToolCalls: Map<number, {
+    id: string;
+    name: string;
+    arguments: string;
+  }>;
+}
+
+/**
  * Lightweight proxy server that intercepts Claude API calls
  * and routes them to configured LLM providers
  */
@@ -159,7 +184,7 @@ export class ProxyServer {
     res.end(JSON.stringify({
       status: 'ok',
       timestamp: new Date().toISOString(),
-      version: '1.1.0'
+      version: '1.2.0'
     }));
   }
 
@@ -252,7 +277,7 @@ export class ProxyServer {
       req.on('end', () => {
         try {
           resolve(JSON.parse(data || '{}'));
-        } catch (err) {
+        } catch {
           reject(new Error('Invalid JSON body'));
         }
       });
@@ -501,7 +526,7 @@ export class ProxyServer {
   private async forwardRequest(
     body: Record<string, unknown>,
     provider: Provider,
-    isStream: boolean
+    _isStream: boolean
   ): Promise<Response> {
     const url = new URL('/v1/chat/completions', provider.api_base_url);
 
@@ -520,7 +545,110 @@ export class ProxyServer {
   }
 
   /**
+   * Create initial streaming state
+   */
+  private createStreamingState(): StreamingState {
+    return {
+      messageId: `msg_${Date.now()}`,
+      contentBlocks: [],
+      currentBlockIndex: -1,
+      inputTokens: 0,
+      outputTokens: 0,
+      hasThinking: false,
+      thinkingContent: '',
+      pendingToolCalls: new Map(),
+    };
+  }
+
+  /**
+   * Start a new content block in streaming
+   */
+  private startContentBlock(
+    res: http.ServerResponse,
+    state: StreamingState,
+    blockType: 'text' | 'tool_use' | 'thinking',
+    toolCall?: { id: string; name: string }
+  ): number {
+    const index = state.contentBlocks.length;
+
+    const block: StreamingState['contentBlocks'][0] = {
+      type: blockType,
+      index,
+      started: true,
+    };
+
+    if (blockType === 'tool_use' && toolCall) {
+      block.toolCallId = toolCall.id;
+      block.toolName = toolCall.name;
+      block.toolArguments = '';
+      state.pendingToolCalls.set(index, {
+        id: toolCall.id,
+        name: toolCall.name,
+        arguments: '',
+      });
+    }
+
+    state.contentBlocks.push(block);
+    state.currentBlockIndex = index;
+
+    // Send content_block_start event
+    let contentBlock: Record<string, unknown>;
+    if (blockType === 'text') {
+      contentBlock = { type: 'text', text: '' };
+    } else if (blockType === 'thinking') {
+      contentBlock = { type: 'thinking', thinking: '' };
+    } else {
+      contentBlock = {
+        type: 'tool_use',
+        id: toolCall?.id || '',
+        name: toolCall?.name || '',
+        input: {},
+      };
+    }
+
+    res.write(`event: content_block_start\ndata: ${JSON.stringify({
+      type: 'content_block_start',
+      index,
+      content_block: contentBlock,
+    })}\n\n`);
+
+    return index;
+  }
+
+  /**
+   * Stop a content block in streaming
+   */
+  private stopContentBlock(
+    res: http.ServerResponse,
+    state: StreamingState,
+    index: number
+  ): void {
+    const block = state.contentBlocks[index];
+    if (!block || !block.started) return;
+
+    // For tool_use blocks, send final input_json_delta with parsed JSON
+    if (block.type === 'tool_use') {
+      const toolCall = state.pendingToolCalls.get(index);
+      if (toolCall && toolCall.arguments) {
+        try {
+          // Validate the JSON is complete
+          JSON.parse(toolCall.arguments);
+        } catch {
+          // JSON incomplete, close it
+          toolCall.arguments += '}';
+        }
+      }
+    }
+
+    res.write(`event: content_block_stop\ndata: ${JSON.stringify({
+      type: 'content_block_stop',
+      index,
+    })}\n\n`);
+  }
+
+  /**
    * Pipe streaming response, transforming OpenAI SSE to Anthropic format
+   * Supports tool calls, thinking blocks, and multi-content blocks
    */
   private async pipeStream(
     response: Response,
@@ -535,15 +663,15 @@ export class ProxyServer {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    const messageId = `msg_${Date.now()}`;
-    let inputTokens = 0;
-    let outputTokens = 0;
+    const state = this.createStreamingState();
+    let textBlockIndex = -1;
+    let hasStartedText = false;
 
     // Send message_start event
     const startEvent = {
       type: 'message_start',
       message: {
-        id: messageId,
+        id: state.messageId,
         type: 'message',
         role: 'assistant',
         content: [],
@@ -554,13 +682,6 @@ export class ProxyServer {
       },
     };
     res.write(`event: message_start\ndata: ${JSON.stringify(startEvent)}\n\n`);
-
-    // Send content_block_start
-    res.write(`event: content_block_start\ndata: ${JSON.stringify({
-      type: 'content_block_start',
-      index: 0,
-      content_block: { type: 'text', text: '' },
-    })}\n\n`);
 
     try {
       while (true) {
@@ -578,39 +699,127 @@ export class ProxyServer {
 
           try {
             const chunk = JSON.parse(data);
-            const delta = chunk.choices?.[0]?.delta;
+            const choice = chunk.choices?.[0];
+            const delta = choice?.delta;
 
-            if (delta?.content) {
-              // Send content_block_delta
+            // Handle reasoning_content (thinking blocks) - OpenAI o1/DeepSeek style
+            if (delta?.reasoning_content) {
+              if (!state.hasThinking) {
+                state.hasThinking = true;
+                this.startContentBlock(res, state, 'thinking');
+              }
+              state.thinkingContent += delta.reasoning_content;
+
+              // Send thinking delta
               res.write(`event: content_block_delta\ndata: ${JSON.stringify({
                 type: 'content_block_delta',
-                index: 0,
+                index: state.currentBlockIndex,
+                delta: { type: 'thinking_delta', thinking: delta.reasoning_content },
+              })}\n\n`);
+            }
+
+            // Handle regular text content
+            if (delta?.content) {
+              // If we had thinking content, close that block first
+              if (state.hasThinking && state.currentBlockIndex >= 0 &&
+                  state.contentBlocks[state.currentBlockIndex]?.type === 'thinking') {
+                this.stopContentBlock(res, state, state.currentBlockIndex);
+              }
+
+              // Start text block if not started
+              if (!hasStartedText) {
+                textBlockIndex = this.startContentBlock(res, state, 'text');
+                hasStartedText = true;
+              }
+
+              // Send text delta
+              res.write(`event: content_block_delta\ndata: ${JSON.stringify({
+                type: 'content_block_delta',
+                index: textBlockIndex,
                 delta: { type: 'text_delta', text: delta.content },
               })}\n\n`);
             }
 
+            // Handle tool calls
+            if (delta?.tool_calls && Array.isArray(delta.tool_calls)) {
+              for (const toolCall of delta.tool_calls as Array<Record<string, unknown>>) {
+                const toolIndex = toolCall.index as number;
+                const fn = toolCall.function as Record<string, unknown> | undefined;
+
+                // Check if this is a new tool call or continuation
+                let blockIndex = -1;
+                for (const [idx, tc] of state.pendingToolCalls.entries()) {
+                  if (tc.id === toolCall.id ||
+                      (toolCall.id === undefined && idx === state.contentBlocks.length - 1 - (hasStartedText ? 1 : 0) + toolIndex)) {
+                    blockIndex = idx;
+                    break;
+                  }
+                }
+
+                if (blockIndex === -1 && (toolCall.id || fn?.name)) {
+                  // Close text block if open and this is first tool
+                  if (hasStartedText && state.pendingToolCalls.size === 0) {
+                    this.stopContentBlock(res, state, textBlockIndex);
+                  }
+
+                  // New tool call - start a new block
+                  const toolId = toolCall.id as string || `toolu_${Date.now()}_${toolIndex}`;
+                  const toolName = fn?.name as string || 'unknown';
+                  blockIndex = this.startContentBlock(res, state, 'tool_use', {
+                    id: toolId,
+                    name: toolName,
+                  });
+                }
+
+                // Accumulate arguments
+                if (fn?.arguments && blockIndex >= 0) {
+                  const pendingTool = state.pendingToolCalls.get(blockIndex);
+                  if (pendingTool) {
+                    pendingTool.arguments += fn.arguments as string;
+
+                    // Send input_json_delta
+                    res.write(`event: content_block_delta\ndata: ${JSON.stringify({
+                      type: 'content_block_delta',
+                      index: blockIndex,
+                      delta: {
+                        type: 'input_json_delta',
+                        partial_json: fn.arguments as string,
+                      },
+                    })}\n\n`);
+                  }
+                }
+              }
+            }
+
             // Track usage if provided
             if (chunk.usage) {
-              inputTokens = chunk.usage.prompt_tokens || inputTokens;
-              outputTokens = chunk.usage.completion_tokens || outputTokens;
+              state.inputTokens = chunk.usage.prompt_tokens || state.inputTokens;
+              state.outputTokens = chunk.usage.completion_tokens || state.outputTokens;
             }
 
             // Handle finish
-            if (chunk.choices?.[0]?.finish_reason) {
-              // Send content_block_stop
-              res.write(`event: content_block_stop\ndata: ${JSON.stringify({
-                type: 'content_block_stop',
-                index: 0,
-              })}\n\n`);
+            if (choice?.finish_reason) {
+              // Close all open content blocks
+              for (let i = 0; i < state.contentBlocks.length; i++) {
+                if (state.contentBlocks[i].started) {
+                  this.stopContentBlock(res, state, i);
+                }
+              }
+
+              // If no blocks were created, create an empty text block
+              if (state.contentBlocks.length === 0) {
+                this.startContentBlock(res, state, 'text');
+                this.stopContentBlock(res, state, 0);
+              }
 
               // Send message_delta with stop reason
               res.write(`event: message_delta\ndata: ${JSON.stringify({
                 type: 'message_delta',
                 delta: {
-                  stop_reason: this.mapStopReason(chunk.choices[0].finish_reason),
+                  stop_reason: this.mapStopReason(choice.finish_reason),
                   stop_sequence: null,
                 },
-                usage: { output_tokens: outputTokens },
+                usage: { output_tokens: state.outputTokens },
               })}\n\n`);
 
               // Send message_stop
@@ -644,6 +853,7 @@ export class ProxyServer {
 
   /**
    * Transform OpenAI response to Anthropic format
+   * Handles text, tool calls, and reasoning/thinking content
    */
   private transformResponse(
     response: Record<string, unknown>,
@@ -655,6 +865,14 @@ export class ProxyServer {
 
     const content: Array<Record<string, unknown>> = [];
 
+    // Handle reasoning/thinking content (OpenAI o1/DeepSeek style)
+    if (message?.reasoning_content) {
+      content.push({
+        type: 'thinking',
+        thinking: message.reasoning_content,
+      });
+    }
+
     // Handle text content
     if (message?.content) {
       content.push({ type: 'text', text: message.content });
@@ -664,11 +882,20 @@ export class ProxyServer {
     if (message?.tool_calls && Array.isArray(message.tool_calls)) {
       for (const toolCall of message.tool_calls as Array<Record<string, unknown>>) {
         const fn = toolCall.function as Record<string, unknown>;
+        let input = {};
+        if (fn?.arguments) {
+          try {
+            input = JSON.parse(fn.arguments as string);
+          } catch {
+            // If JSON parsing fails, use empty object
+            this.log('warn', `Failed to parse tool arguments: ${fn.arguments}`);
+          }
+        }
         content.push({
           type: 'tool_use',
-          id: toolCall.id,
+          id: toolCall.id || `toolu_${Date.now()}`,
           name: fn?.name,
-          input: fn?.arguments ? JSON.parse(fn.arguments as string) : {},
+          input,
         });
       }
     }
