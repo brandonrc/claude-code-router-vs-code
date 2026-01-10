@@ -6,6 +6,7 @@ import { registerOpenConfigCommand } from './vscode/commands/openConfig';
 import { registerSelectModelCommand } from './vscode/commands/selectModel';
 import { registerPresetCommands } from './vscode/commands/presets';
 import { registerServerCommands } from './vscode/commands/server';
+import { registerSetupProviderCommand } from './vscode/commands/setupProvider';
 
 // Providers
 import { StatusBarProvider } from './vscode/providers/StatusBar';
@@ -70,6 +71,7 @@ export async function activate(
       // Configuration commands
       registerOpenConfigCommand(context, configService, presetService),
       registerSelectModelCommand(context, configService),
+      registerSetupProviderCommand(context, configService),
 
       // Preset commands
       ...registerPresetCommands(context, presetService, configService),

@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-01-09
+
+### Added
+
+- **Provider Setup Wizard**: Easy setup for OpenAI-compatible endpoints
+  - Multi-step wizard with endpoint configuration, model discovery, and routing setup
+  - Automatic model discovery from `/v1/models` endpoint
+  - Support for Ollama, vLLM, LM Studio, and any OpenAI-compatible server
+  - Connection testing with latency display
+  - Bulk model selection with select all/deselect all
+  - Intelligent scenario mapping suggestions based on model names
+  - Auto-generated provider names based on endpoint URL
+
+- **Model Discovery Service**: Core service for querying OpenAI-compatible endpoints
+  - `ModelDiscoveryService.fetchModels()` - Fetch available models from endpoint
+  - `ModelDiscoveryService.testConnection()` - Test endpoint connectivity
+  - `ModelDiscoveryService.detectServerType()` - Detect server type (Ollama, vLLM, etc.)
+  - `ModelDiscoveryService.suggestModelsForScenarios()` - Auto-suggest models for routing
+
+- **New Command**: `CCR: Setup Provider (Ollama/vLLM/OpenAI)`
+  - Opens dedicated setup wizard WebView
+  - Accessible from command palette
+
+- **Quick Setup Panel**: Added to Providers section in Configuration UI
+  - One-click access to Provider Setup Wizard
+  - Visible when viewing providers configuration
+
+### Changed
+
+- Configuration WebView now includes inline Provider Setup Wizard
+- Enhanced protocol with messages for model discovery and endpoint testing
+
 ## [1.3.0] - 2026-01-09
 
 ### Added
@@ -121,7 +153,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test coverage thresholds
 - Package bundling with vsce
 
-[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.0.0...v1.1.0
