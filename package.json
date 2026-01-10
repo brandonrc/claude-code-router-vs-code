@@ -123,6 +123,12 @@
         }
       ]
     },
+    "submenus": [
+      {
+        "id": "ccr.serverSubmenu",
+        "label": "Claude Code Router"
+      }
+    ],
     "menus": {
       "view/title": [
         {
@@ -139,6 +145,73 @@
           "command": "ccr.installPreset",
           "when": "view == ccr.presets",
           "group": "navigation"
+        },
+        {
+          "command": "ccr.startServer",
+          "when": "view == ccr.providers && !ccr.serverRunning",
+          "group": "navigation@10"
+        },
+        {
+          "command": "ccr.stopServer",
+          "when": "view == ccr.providers && ccr.serverRunning",
+          "group": "navigation@10"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "ccr.openWorkspaceConfig",
+          "when": "explorerResourceIsFolder && resourceFilename == '.vscode'",
+          "group": "ccr@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "ccr.restartServer",
+          "when": "resourceFilename == 'ccr-config.json' || resourcePath =~ /claude-code-router.*config\\.json$/",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "ccr.serverSubmenu",
+          "group": "ccr@1"
+        }
+      ],
+      "ccr.serverSubmenu": [
+        {
+          "command": "ccr.startServer",
+          "group": "server@1",
+          "when": "!ccr.serverRunning"
+        },
+        {
+          "command": "ccr.stopServer",
+          "group": "server@2",
+          "when": "ccr.serverRunning"
+        },
+        {
+          "command": "ccr.restartServer",
+          "group": "server@3"
+        },
+        {
+          "command": "ccr.serverStatus",
+          "group": "server@4"
+        },
+        {
+          "command": "ccr.copyServerUrl",
+          "group": "server@5",
+          "when": "ccr.serverRunning"
+        },
+        {
+          "command": "ccr.showServerLogs",
+          "group": "logs@1"
+        },
+        {
+          "command": "ccr.openConfig",
+          "group": "config@1"
+        },
+        {
+          "command": "ccr.openWorkspaceConfig",
+          "group": "config@2"
         }
       ],
       "commandPalette": [

@@ -197,9 +197,12 @@ export class ProxyServerService implements vscode.Disposable {
   }
 
   /**
-   * Update status bar display
+   * Update status bar display and context for menus
    */
   private updateStatusBar(running: boolean, port?: number): void {
+    // Set context for menu visibility (when clauses)
+    vscode.commands.executeCommand('setContext', 'ccr.serverRunning', running);
+
     if (running && port) {
       this.statusBarItem.text = `$(radio-tower) CCR :${port}`;
       this.statusBarItem.tooltip = `CCR Proxy Server running on port ${port}\nClick to stop`;
