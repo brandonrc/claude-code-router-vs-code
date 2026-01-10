@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-01-09
+
+### Added
+
+- **Extended Content Block Types**: Full support for all Anthropic streaming content blocks
+  - `server_tool_use`: Server-side tool execution (web search, etc.)
+  - `web_search_tool_result`: Search results from web search tools
+  - `redacted_thinking`: Support for redacted thinking content
+
+- **Thinking Block Signatures**: Proper signature support for extended thinking
+  - `signature_delta` events streamed before content block stops
+  - Signature included in non-streaming thinking blocks
+  - Placeholder signature generation for proxied responses
+
+- **Ping Events**: Connection keep-alive support
+  - `ping` event handling in streaming responses
+  - `sendPing()` method for manual keep-alive
+
+### Changed
+
+- `startContentBlock()` now accepts flexible options object for all block types
+- `stopContentBlock()` now accepts optional signature for thinking blocks
+- Improved content block state tracking with `stopped` flag
+
 ## [1.2.0] - 2026-01-09
 
 ### Added
@@ -97,7 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test coverage thresholds
 - Package bundling with vsce
 
-[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/brandonrc/claude-code-router-vs-code/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/brandonrc/claude-code-router-vs-code/releases/tag/v1.0.0

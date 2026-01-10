@@ -2,7 +2,7 @@
   "name": "vscode-ccr",
   "displayName": "Claude Code Router",
   "description": "Route Claude Code requests to different LLM providers directly from VS Code with embedded proxy server",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": "musistudio",
   "license": "MIT",
   "repository": {
