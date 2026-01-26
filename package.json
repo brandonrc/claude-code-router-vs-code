@@ -381,7 +381,7 @@
     "concurrently": "^8.2.2",
     "esbuild": "^0.19.0",
     "eslint": "^8.0.0",
-    "lucide-react": "^0.525.0",
+    "lucide-react": "^0.563.0",
     "postcss": "^8.4.49",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
